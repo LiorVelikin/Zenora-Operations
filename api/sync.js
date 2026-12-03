@@ -3,6 +3,7 @@ import { db, ensureSchema, roleOf, send, readJson } from './_lib.js';
 
 const KINDS = ['order', 'line', 'po', 'shipment', 'price', 'log', 'meta'];
 const SUPPLIER_WRITE = ['line', 'po', 'shipment', 'log', 'meta'];
+const HIDDEN_FROM_SUPPLIER = ['shopifyTitle', 'salePrice', 'currency', 'setPrice'];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -17,6 +18,11 @@ export default async function handler(req, res) {
     const dels = role === 'supplier' ? [] : (body.deletes || []).filter((d) => KINDS.includes(d.kind) && d.id);
     await sql.begin(async (tx) => {
       for (const u of ups) {
+        if (role === 'supplier' && u.kind === 'line' && u.data) {
+          // her copy has these fields hidden: keep the stored values instead of wiping them
+          const [old] = await tx`select data from zenora_entities where kind = 'line' and id = ${String(u.id)}`;
+          for (const k of HIDDEN_FROM_SUPPLIER) if (old?.data && old.data[k] !== undefined) u.data[k] = old.data[k];
+        }
         await tx`insert into zenora_entities (kind, id, data, deleted) values (${u.kind}, ${String(u.id)}, ${tx.json(u.data)}, false)
           on conflict (kind, id) do update set data = excluded.data, deleted = false, seq = nextval('zenora_seq'), updated_at = now()`;
       }
