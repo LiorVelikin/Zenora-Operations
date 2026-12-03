@@ -169,6 +169,8 @@ export function normalizeOrder(o) {
     shopifyState: orderStateFromShopify(o),
     financial: o.displayFinancialStatus,
     fulfilledAt: o.fulfillments?.find((f) => f.status === 'SUCCESS')?.createdAt || null,
+    total: o.currentTotalPriceSet ? Number(o.currentTotalPriceSet.shopMoney.amount) : undefined,
+    currency: o.currentTotalPriceSet?.shopMoney?.currencyCode,
   };
 }
 
@@ -212,6 +214,9 @@ export function linesFromOrder(o, productDefaults = {}) {
       platingSource: isGift ? 'order' : plating ? 'title' : null,
       qty: (li.unfulfilledQuantity > 0 ? li.unfulfilledQuantity : (li.currentQuantity ?? li.quantity)) || 1,
       alreadySent: li.unfulfilledQuantity === 0,
+      // what the customer paid per piece (a set's price sits on its first piece)
+      salePrice: li.originalUnitPriceSet ? Number(li.originalUnitPriceSet.shopMoney.amount) : undefined,
+      currency: li.originalUnitPriceSet?.shopMoney?.currencyCode,
       flags,
     };
 
@@ -235,6 +240,8 @@ export function linesFromOrder(o, productDefaults = {}) {
         out.push({
           ...base,
           id: `${lineItemId}-${i}`,
+          salePrice: i === 0 ? base.salePrice : undefined,
+          setPrice: i === 0 && base.salePrice != null,
           item: p.name,
           category: p.category,
           size: p.size,

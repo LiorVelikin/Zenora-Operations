@@ -72,7 +72,9 @@ function Shell({ liveRole = null, supplierKey = '' }) {
   const notify = useToast();
   const [role, setRoleState] = useState(() => liveRole || load('zenora-ops-role', 'admin'));
   const logout = () => { setKey(''); location.reload(); };
-  const [route, setRoute] = useState(parseHash);
+  // The packing team has full access (everything except Settings); they start on the Packing screen.
+  const full = role === 'admin' || role === 'packing';
+  const [route, setRoute] = useState(() => { const r = parseHash(); return role === 'packing' && !location.hash.replace('#', '') ? { page: 'packing', id: null } : r; });
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     const f = () => setRoute(parseHash());
@@ -117,7 +119,7 @@ function Shell({ liveRole = null, supplierKey = '' }) {
   );
 
   // ---------- team member: one simple screen ----------
-  if (role !== 'admin') {
+  if (!full) {
     return (
       <div className="simple">
         <header className="topbar">
@@ -127,7 +129,6 @@ function Shell({ liveRole = null, supplierKey = '' }) {
         </header>
         <main className="content">
           {role === 'supplier' && <Supplier />}
-          {role === 'packing' && <Packing />}
           {role === 'service' && <Service />}
           {IS_PREVIEW && <div className="page small faint" style={{ marginTop: 30 }}>Preview: saved in this browser only. {resetBtn}</div>}
         </main>
@@ -140,7 +141,7 @@ function Shell({ liveRole = null, supplierKey = '' }) {
     <>
       <header className="topbar">
         <button className="menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu">☰</button>
-        <div className="logo"><b>ZENORA</b><span>Operations</span></div>
+        <div className="logo"><b>ZENORA</b><span>{role === 'packing' ? t('Packing') : 'Operations'}</span></div>
         <span className="spacer" />
         {switcher}
       </header>
@@ -151,7 +152,7 @@ function Shell({ liveRole = null, supplierKey = '' }) {
           {item('prices', 'Prices', Icon.price)}
         </div>
         <div className="nav-group">
-          {!IS_PREVIEW && item('settings', 'Settings', null)}
+          {!IS_PREVIEW && role === 'admin' && item('settings', 'Settings', null)}
           <div className="nav-label" style={{ marginTop: 10 }}>Team screens</div>
           {item('supplier', 'Supplier', Icon.supplier)}
           {item('packing', 'Packing', Icon.packing)}
@@ -165,7 +166,7 @@ function Shell({ liveRole = null, supplierKey = '' }) {
         {route.page === 'pos' && <POList nav={nav} />}
         {route.page === 'po' && (s.pos[route.id] ? <PODetail poId={route.id} nav={nav} /> : <POList nav={nav} />)}
         {route.page === 'prices' && <Prices />}
-        {route.page === 'settings' && <Settings supplierKey={supplierKey} />}
+        {route.page === 'settings' && role === 'admin' && <Settings supplierKey={supplierKey} />}
         {route.page === 'supplier' && <Supplier admin />}
         {route.page === 'packing' && <Packing admin />}
         {route.page === 'service' && <Service admin />}

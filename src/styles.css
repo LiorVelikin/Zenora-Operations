@@ -446,3 +446,8 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--focus); outline-of
   .who-am-i { display: none; }
 }
 .login-card .lang-btn { border: 1px solid #c9c9c9; font-weight: 600; }
+
+/* packing: every detail of a piece as labelled chips */
+.specs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.spec { background: #f1f1f1; border: 1px solid #e3e3e3; border-radius: 7px; padding: 3px 8px; font-size: 13px; color: #555; }
+.spec b { color: #1a1a1a; font-size: 15px; margin-left: 2px; }

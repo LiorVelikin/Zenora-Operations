@@ -8,7 +8,8 @@ const QUERY = `query($after: String, $q: String) {
       shippingAddress { name phone city address1 address2 }
       customer { displayName defaultPhoneNumber { phoneNumber } }
       fulfillments(first: 3) { createdAt status }
-      lineItems(first: 30) { nodes { id title variantTitle quantity currentQuantity unfulfilledQuantity image { url }
+      currentTotalPriceSet { shopMoney { amount currencyCode } }
+      lineItems(first: 30) { nodes { id title variantTitle quantity currentQuantity unfulfilledQuantity image { url } originalUnitPriceSet { shopMoney { amount currencyCode } }
         variant { selectedOptions { name value } } product { id handle title } } } }
   }
 }`;

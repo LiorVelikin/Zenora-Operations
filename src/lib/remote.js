@@ -23,7 +23,7 @@ export async function api(path, opts = {}) {
 
 // ---- state <-> entities ----
 const COLLECTIONS = { orders: 'order', lines: 'line', pos: 'po', shipments: 'shipment' };
-const META = ['counters', 'productDefaults', 'dismissed', 'supplierName', 'lastPullAt', 'lastPullSource'];
+const META = ['counters', 'productDefaults', 'dismissed', 'deletedLines', 'supplierName', 'lastPullAt', 'lastPullSource'];
 const priceId = (p) => `${p.at}|${p.key}`;
 const logId = (x) => x.id || `${x.at}|${x.orderId}|${String(x.text).slice(0, 40)}`;
 

@@ -216,7 +216,9 @@ export function applyShopifyOrders(shopifyOrders, source, { manual = false, sync
     for (const so of shopifyOrders) {
       const o = normalizeOrder(so);
       const existing = s.orders[o.id];
-      s.orders[o.id] = { ...(existing || {}), ...o };
+      const kept = Object.fromEntries((existing?.editedFields || []).map((k) => [k, existing[k]]));
+      if (o.total === undefined) delete o.total;
+      s.orders[o.id] = { ...(existing || {}), ...o, ...kept };
       const have = linesOfOrder(s, o.id);
 
       if (manual) {
@@ -296,8 +298,10 @@ function syncOrderItems(s, so, o, have, summary) {
     summary.changes.push(`${o.name}: ${l.item} sent to the customer (fulfilled in Shopify)`);
   }
   if (sent) log(s, o.id, `${sent} item(s) fulfilled in Shopify: sent to customer`);
+  // customer prices (fill in on lines that don't have them yet)
+  for (const l of have) { const f = freshById[l.id.replace(/-r\d+$/, '')]; if (f && l.salePrice === undefined && f.salePrice !== undefined) { l.salePrice = f.salePrice; l.currency = f.currency; if (f.setPrice) l.setPrice = true; } }
   const haveIds = new Set(have.map((l) => l.lineItemId));
-  const added = fresh.filter((l) => !haveIds.has(l.lineItemId) && !l.alreadySent);
+  const added = fresh.filter((l) => !haveIds.has(l.lineItemId) && !l.alreadySent && !s.deletedLines?.[l.id]);
   added.forEach((l) => {
     s.lines[l.id] = { ...l, status: 'new', statusAt: now(), price: null, poId: null, serNo: null, supplierNote: '' };
     summary.changes.push(`${o.name}: ${l.item} added (new item to order)`);
@@ -695,7 +699,11 @@ export function sendForRemake(lineId, reason = '') {
   });
 }
 export const updateOrder = (orderId, patch) => mutate((s) => {
-  Object.assign(s.orders[orderId], patch);
+  const o = s.orders[orderId];
+  // fields changed by hand are kept when Shopify refreshes the order
+  const changed = Object.keys(patch).filter((k) => o[k] !== patch[k]);
+  o.editedFields = [...new Set([...(o.editedFields || []), ...changed])];
+  Object.assign(o, patch);
   if (patch.name) Object.values(s.lines).filter((l) => l.orderId === orderId).forEach((l) => { l.orderName = patch.name; });
 });
 
@@ -708,6 +716,8 @@ export function deleteLine(lineId) {
     const l = s.lines[lineId];
     if (!l) return;
     delete s.lines[lineId];
+    // remember it, so the Shopify refresh doesn't bring the item back
+    s.deletedLines ||= {}; s.deletedLines[lineId.replace(/-r\d+$/, '')] = true;
     Object.values(s.shipments).forEach((sh) => { sh.lineIds = sh.lineIds.filter((x) => x !== lineId); });
     if (l.poId) renumberPO(s, l.poId);
     log(s, l.orderId, `${l.item} deleted`);

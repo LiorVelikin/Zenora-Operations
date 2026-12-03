@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { useStore, linesOfOrder, receiveShipment, receiveLine, unreceiveLine, packOrder, unpackOrder, deleteShipment, isGift } from '../lib/store.js';
-import { fullSize, platingLabel } from '../lib/parse.js';
+import { fullSize, platingLabel, caratText } from '../lib/parse.js';
 import { fmtDate, daysSince } from '../lib/status.js';
 import { Thumb, Empty, Modal, useToast } from '../ui.jsx';
 import { t, tSize } from '../lib/i18n.js';
 import EditLine from './EditLine.jsx';
+import EditOrder from './EditOrder.jsx';
 
 // Packing: every open order in one scrolling list, sorted by what can be packed.
 //   1. Ready to pack: everything is here
@@ -82,7 +83,7 @@ export default function Packing({ admin = false }) {
       <Section id="sec-standby" tone="y" title={t('Standby: part of the order is here')} hint={t('Keep these items on the standby shelf until the rest comes.')} items={groups.standby} admin={admin} />
       <details className="more" id="sec-waiting">
         <summary>{t('Waiting: nothing here yet ({n})', { n: groups.waiting.length })}</summary>
-        {groups.waiting.map((x) => <OrderCard key={x.order.id} info={x} admin={admin} compact />)}
+        {groups.waiting.map((x) => <OrderCard key={x.order.id} info={x} admin={admin} />)}
       </details>
       </>}
       {sent.length > 0 && (
@@ -108,11 +109,12 @@ function Section({ id, tone, title, hint, items, admin, empty }) {
   );
 }
 
-function OrderCard({ info, admin, compact }) {
+function OrderCard({ info, admin }) {
   const s = useStore();
   const notify = useToast();
   const { order, lines, group } = info;
   const [editing, setEditing] = useState(null);
+  const [editOrder, setEditOrder] = useState(false);
   const units = useMemo(() => {
     const u = {};
     lines.forEach((l) => (u[l.packUnit] ||= { id: l.packUnit, box: l.box, lines: [] }).lines.push(l));
@@ -139,21 +141,22 @@ function OrderCard({ info, admin, compact }) {
         <div>
           <div className="who"><span className="no">{order.isStock ? t('STOCK') : order.name}</span> <span className="cust">{order.isStock ? t('No customer') : order.customer}</span></div>
           {!order.isStock && <div className="addr">{[order.address, order.city].filter(Boolean).join(', ')}{order.phone ? ` · ${order.phone}` : ''}</div>}
+          {!order.isStock && order.total != null && <div className="addr">{t('Order total')}: <b>{shekel(order.total, order.currency)}</b></div>}
         </div>
         <span className="spacer" />
         <div className="pack-meta">
           <span className={`tag ${info.here.length === lines.length ? 'here' : ''}`}>{t('{n} of {m} here', { n: info.here.length, m: lines.length })}</span>
           <AgeTag order={order} />
+          {admin && !order.isStock && <button className="btn plain sm" onClick={() => setEditOrder(true)}>{t('Edit order')}</button>}
         </div>
       </div>
       {order.note && <div className="note-strip">⚠ {t('Customer note')}: <b>{order.note}</b></div>}
-      {!compact && units.map((u) => u.lines.map((l, i) => (
+      {units.map((u) => u.lines.map((l, i) => (
         <div className={`pack-row ${l.status === 'arrived' ? '' : 'not-here'}`} key={l.id}>
           <Thumb line={l} size="xl" />
           <div>
             <div className="pname">{l.item.replace(' (GIFT)', '')}{l.qty > 1 ? ` × ${l.qty}` : ''} {isGift(l) && <span className="tag gift">{t('GIFT')}</span>} {l.fromOrder && <span className="tag new">{t('Removed from {o}', { o: l.fromOrder })}</span>}</div>
-            <div className="psize">{tSize(fullSize(l)) || t('One size')}</div>
-            <div className="pmetal">{t(platingLabel(l.plating))}</div>
+            <Specs l={l} />
             <div className="row" style={{ marginTop: 8 }}>
               {where(l)}
               {l.status !== 'arrived' && l.status !== 'new' && <button className="btn sm" onClick={() => { receiveLine(l.id); notify(t('{name} marked as here', { name: l.item.replace(' (GIFT)', '') })); }}>{t("It's here")}</button>}
@@ -164,7 +167,6 @@ function OrderCard({ info, admin, compact }) {
           {!order.isStock && (i === 0 ? <div className="box-tag">{t(u.box)}{u.lines.length > 1 && <small>{t('all {n} pieces together', { n: u.lines.length })}</small>}</div> : <div />)}
         </div>
       )))}
-      {compact && <div className="card-pad small muted">{lines.map((l) => `${l.item.replace(' (GIFT)', ` ${t('(gift)')}`)}${fullSize(l) ? ` ${tSize(fullSize(l))}` : ''}${l.fromOrder ? ` (${t('Removed from {o}', { o: l.fromOrder })})` : ''}`).join(' · ')}</div>}
       {group === 'ready' && (
         <>
           <div className="checks">
@@ -180,6 +182,7 @@ function OrderCard({ info, admin, compact }) {
       )}
       {group === 'arriving' && info.pkgs.length > 0 && <div className="pack-foot muted">{t('Comes with {p}', { p: info.pkgs.map((p) => (p.note ? t(p.number) : t('{p} (sent {d})', { p: t(p.number), d: fmtDate(p.shippedAt) }))).join(', ') })}</div>}
       {editing && <EditLine lineId={editing} onClose={() => setEditing(null)} />}
+      {editOrder && <EditOrder orderId={order.id} onClose={() => setEditOrder(false)} />}
     </div>
   );
 }
@@ -246,7 +249,8 @@ function OrderList({ groups, onOpen }) {
                   <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(x.order.id)} onChange={() => toggle(x.order.id)} /></td>
                   <td className="strong" style={{ fontSize: 15 }}>{x.order.isStock ? t('STOCK') : x.order.name}</td>
                   <td data-label={t('Customer')}>{x.order.customer}<div className="small faint">{x.order.city}</div></td>
-                  <td data-label={t('Items')}><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>{x.lines.slice(0, 5).map((l) => <Thumb key={l.id} line={l} />)}{x.lines.length > 5 && <span className="faint small">+{x.lines.length - 5}</span>}</div></td>
+                  <td data-label={t('Items')}><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>{x.lines.slice(0, 5).map((l) => <Thumb key={l.id} line={l} />)}{x.lines.length > 5 && <span className="faint small">+{x.lines.length - 5}</span>}</div>
+                    <div className="small" style={{ marginTop: 4 }}>{x.lines.map((l) => <div key={l.id}>{l.item.replace(' (GIFT)', ` ${t('(gift)')}`)} · <b>{[tSize(fullSize(l)), t(platingLabel(l.plating))].filter(Boolean).join(' · ')}</b>{l.qty > 1 ? ` × ${l.qty}` : ''}</div>)}</div></td>
                   <td data-label={t('Status')}><span className={`tag ${GROUP_LABEL[x.group][1]}`}>{t(GROUP_LABEL[x.group][0])}</span></td>
                   <td data-label={t('Here')} className="c strong">{x.here.length}/{x.lines.length}</td>
                   <td data-label={t('Ordered')}><AgeTag order={x.order} plain /></td>
@@ -276,4 +280,40 @@ function AgeTag({ order, plain }) {
   const tone = d >= 21 ? 'late' : d >= 14 ? 'new' : '';
   if (plain && !tone) return <span className="muted">{t('{d}d ago', { d })}</span>;
   return <span className={`tag ${tone}`}>{tone === 'late' ? '⚠ ' : ''}{t('{d} days', { d })}</span>;
+}
+
+const shekel = (n, cur) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur || 'ILS', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch { return `${n}`; } };
+
+// Everything the packing team needs about one piece: ring size / length, carat, metal, quantity, prices.
+function Specs({ l }) {
+  const size = String(l.size || '').trim();
+  const sizeIsCarat = /^\d+(\.\d+)?\s*ct$/i.test(size);
+  const val = size.replace(/^size\s*/i, '');
+  const isRing = l.category === 'ring' || /^size\s*\d/i.test(size);
+  const isLength = !isRing && (['bracelet', 'necklace'].includes(l.category) || /cm\b/i.test(size));
+  const chips = [];
+  if (isRing && val) chips.push([t('Ring size'), val]);
+  else if (isLength && val) chips.push([t('Length'), val]);
+  else if (val && !sizeIsCarat) chips.push([t('Size'), val]);
+  const carat = l.carat ? caratText(l.carat) : sizeIsCarat ? size : '';
+  if (carat) chips.push([t('Carat'), carat]);
+  chips.push([t('Metal'), t(platingLabel(l.plating))]);
+  if ((l.qty || 1) > 1) chips.push([t('Quantity'), l.qty]);
+  const missing = isRing && !val ? t('No ring size!') : isLength && !val ? t('No length!') : null;
+  const paid = l.salePrice != null ? shekel(l.salePrice * (l.qty || 1), l.currency) : null;
+  return (
+    <>
+      <div className="specs">
+        {chips.map(([k, v]) => <span className="spec" key={k}>{k} <b>{v}</b></span>)}
+        {missing && <span className="tag late">⚠ {missing}</span>}
+      </div>
+      {(paid || l.price != null) && (
+        <div className="small muted" style={{ marginTop: 4 }}>
+          {paid && <>{t(l.setPrice ? 'Customer paid (whole set)' : 'Customer paid')}: <b>{paid}</b></>}
+          {paid && l.price != null && ' · '}
+          {l.price != null && <>{t('Cost')}: <b>${l.price * (l.qty || 1)}</b></>}
+        </div>
+      )}
+    </>
+  );
 }
