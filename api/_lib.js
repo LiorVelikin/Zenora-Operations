@@ -4,7 +4,9 @@ import postgres from 'postgres';
 let sqlClient = null;
 export function db() {
   if (!sqlClient) {
-    const url = process.env.POSTGRES_URL || process.env.DATABASE_URL;
+    // Session connection (not the transaction pooler): the transaction pooler can hand back the
+    // result of one request's query to another when requests overlap, which scrambled the data.
+    const url = process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL || process.env.DATABASE_URL;
     if (!url) throw new Error('Database is not connected (POSTGRES_URL missing).');
     sqlClient = postgres(url, { prepare: false, ssl: /localhost|127\.0\.0\.1/.test(url) ? false : 'require', max: 1, idle_timeout: 20 });
   }

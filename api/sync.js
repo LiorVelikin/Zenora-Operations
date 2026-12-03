@@ -25,6 +25,7 @@ export default async function handler(req, res) {
       }
     });
     const top = await sql`select coalesce(max(seq), 0) as max from zenora_entities`;
+    if (!Number.isFinite(Number(top[0]?.max))) return send(res, 503, { error: 'Database answer was mixed up, try again' });
     send(res, 200, { ok: true, seq: Number(top[0].max), saved: ups.length, deleted: dels.length });
   } catch (e) {
     send(res, 500, { error: e.message });

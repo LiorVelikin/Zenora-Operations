@@ -95,6 +95,8 @@ async function flush() {
 export async function pull(full = false) {
   const since = full ? 0 : Math.max(0, sync.lastSeq - 20);
   const r = await api(`/api/state?since=${since}`);
+  // never apply a broken answer (it would empty the screen); try again on the next round
+  if (!Array.isArray(r.rows) || r.rows.some((x) => !x.kind) || !Number.isFinite(r.seq)) throw new Error('Bad answer from the server, retrying');
   const next = full ? empty() : structuredClone(state);
   const changed = applyRows(next, r.rows, full ? new Set() : new Set(pending.keys()));
   sync.lastSeq = r.seq;
@@ -107,7 +109,11 @@ export function startLive() {
   pollTimer = setInterval(() => { if (document.visibilityState === 'visible') pull().catch((e) => setSync({ status: 'offline', error: e.message })); }, 8000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull().catch(() => {}); });
   window.addEventListener('beforeunload', (e) => { if (pending.size) { flush(); e.preventDefault(); } });
-  return pull(true);
+  return (async () => {
+    for (let i = 0; ; i++) {
+      try { return await pull(true); } catch (e) { if (i >= 3) throw e; await new Promise((r) => setTimeout(r, 800 * (i + 1))); }
+    }
+  })();
 }
 
 // Replace everything (starting data / restoring a backup). Uploads all of it.

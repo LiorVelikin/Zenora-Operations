@@ -17,6 +17,7 @@ export default async function handler(req, res) {
       rows = rows.map((r) => (r.kind === 'line' && r.data ? { ...r, data: { ...r.data, shopifyTitle: undefined } } : r));
     }
     const top = await sql`select coalesce(max(seq), 0) as max from zenora_entities`;
+    if (rows.some((r) => !r.kind) || !Number.isFinite(Number(top[0]?.max))) return send(res, 503, { error: 'Database answer was mixed up, try again' });
     send(res, 200, { rows: rows.map((r) => ({ ...r, seq: Number(r.seq) })), seq: Number(top[0].max), role });
   } catch (e) {
     send(res, 500, { error: e.message });
