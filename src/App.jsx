@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore, poStatus, resetAll, sync, startLive } from './lib/store.js';
+import { startAutoSync } from './lib/autosync.js';
 import { getKey, setKey, api } from './lib/remote.js';
 import Login from './views/Login.jsx';
 import Settings from './views/Settings.jsx';
@@ -48,7 +49,11 @@ function LiveGate() {
   const [err, setErr] = useState('');
   async function enter(who) {
     setMe(who); setPhase('loading');
-    try { await startLive(); setPhase('in'); } catch (e) { setErr(e.message); setPhase('error'); }
+    try {
+      await startLive(); setPhase('in');
+      // keep orders in step with Shopify (fulfilled / refunded / edited there)
+      if (['admin', 'packing', 'service'].includes(who.role)) startAutoSync();
+    } catch (e) { setErr(e.message); setPhase('error'); }
   }
   useEffect(() => {
     if (phase !== 'checking') return;

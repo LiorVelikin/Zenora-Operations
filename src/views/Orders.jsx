@@ -4,6 +4,7 @@ import { useStore, applyShopifyOrders, setPlating, updateLine, markInStock, crea
 import { lineWarnings, platingLabel } from '../lib/parse.js';
 import { fmtDate, daysSince } from '../lib/status.js';
 import { pullShopifyOrders, snapshotOrders, describePullError, IS_PREVIEW, parseOrderNumbers } from '../lib/platform.js';
+import { syncFromShopify } from '../lib/autosync.js';
 import { Thumb, PhotoUpload, MetalSelect, Empty, PageHead, Badge, useConfirm, useToast } from '../ui.jsx';
 import AddItem from './AddItem.jsx';
 import AddOrders from './AddOrders.jsx';
@@ -46,6 +47,15 @@ export default function Orders({ nav }) {
     if (mode === 'pick' && !names.length) { notify('Type one or more order numbers, e.g. 1496, 1490', 'err'); return; }
     setBusy(mode); setMsg(null);
     try {
+      if (mode === 'sync' && !useSnapshot && !IS_PREVIEW) {
+        const r = await syncFromShopify();
+        if (!r) { setMsg({ tone: 'ok', text: ['Nothing to update yet'] }); return; }
+        const out = ['Checked with Shopify'];
+        if (r.fulfilled) out.push(`${r.fulfilled} order(s) marked sent (fulfilled in Shopify)`);
+        if (r.cancelled) out.push(`${r.cancelled} cancelled`);
+        setMsg({ tone: r.changes.length ? 'warn' : 'ok', text: [out.join(' · '), ...r.changes] });
+        return;
+      }
       const syncNames = mode === 'sync' ? Object.values(s.orders).filter((o) => !o.isStock && Object.values(s.lines).some((l) => l.orderId === o.id && l.status !== 'done' && l.status !== 'cancelled')).map((o) => o.name) : null;
       if (mode === 'sync' && !syncNames.length) { setMsg({ tone: 'ok', text: ['Nothing to update yet'] }); setBusy(false); return; }
       const { orders, source } = useSnapshot ? snapshotOrders(names || syncNames) : await pullShopifyOrders({ names: names || syncNames });

@@ -14,7 +14,8 @@ const QUERY = `query($after: String, $q: String) {
 }`;
 
 export default async function handler(req, res) {
-  if (roleOf(req) !== 'admin') return send(res, 403, { error: 'Only the admin can pull from Shopify' });
+  // Admin pulls new orders; the team screens only refresh orders already in the system.
+  if (!['admin', 'packing', 'service'].includes(roleOf(req))) return send(res, 403, { error: 'Not allowed to read Shopify' });
   try {
     const p = new URL(req.url, 'http://x').searchParams;
     const names = (p.get('names') || '').split(',').map((x) => x.trim()).filter(Boolean);

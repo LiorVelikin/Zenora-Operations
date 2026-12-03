@@ -287,6 +287,15 @@ function syncOrderItems(s, so, o, have, summary) {
     }
     summary.changes.push(`${o.name}: ${l.item} ${removeFromOrder(s, l, o)}`);
   }
+  // Items already fulfilled in Shopify (partly fulfilled order) → sent to the customer.
+  const sentIds = new Set(fresh.filter((l) => l.alreadySent).map((l) => l.lineItemId));
+  let sent = 0;
+  for (const l of have) {
+    if (l.reorder || l.status === 'done' || l.status === 'cancelled' || !sentIds.has(l.lineItemId)) continue;
+    setStatus(s, l, 'done'); sent++;
+    summary.changes.push(`${o.name}: ${l.item} sent to the customer (fulfilled in Shopify)`);
+  }
+  if (sent) log(s, o.id, `${sent} item(s) fulfilled in Shopify: sent to customer`);
   const haveIds = new Set(have.map((l) => l.lineItemId));
   const added = fresh.filter((l) => !haveIds.has(l.lineItemId) && !l.alreadySent);
   added.forEach((l) => {
