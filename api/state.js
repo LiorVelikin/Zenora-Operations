@@ -14,7 +14,8 @@ export default async function handler(req, res) {
     let rows = await sql`select kind, id, data, deleted, seq from zenora_entities where seq > ${since} order by seq`;
     if (role === 'supplier') {
       rows = rows.filter((r) => SUPPLIER_KINDS.includes(r.kind) && (r.kind !== 'meta' || SUPPLIER_META.includes(r.id)) && (r.kind !== 'line' || (r.data && r.data.poId)));
-      rows = rows.map((r) => (r.kind === 'line' && r.data ? { ...r, data: { ...r.data, shopifyTitle: undefined } } : r));
+      // the supplier never sees customer titles or what customers paid
+      rows = rows.map((r) => (r.kind === 'line' && r.data ? { ...r, data: { ...r.data, shopifyTitle: undefined, salePrice: undefined, currency: undefined, setPrice: undefined } } : r));
     }
     const top = await sql`select coalesce(max(seq), 0) as max from zenora_entities`;
     if (rows.some((r) => !r.kind) || !Number.isFinite(Number(top[0]?.max))) return send(res, 503, { error: 'Database answer was mixed up, try again' });
